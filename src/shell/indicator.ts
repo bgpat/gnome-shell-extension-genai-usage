@@ -168,11 +168,10 @@ export class UsageIndicator {
                         this.menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
                     first = false;
                     const section = new PopupMenu.PopupMenuSection();
-                    const view = this.scheduler.view(id);
                     const labels = fillProviderSection(
                         section,
                         id,
-                        view.snapshot,
+                        this.scheduler.snapshot(id),
                         this.settings.showPlan(id),
                         this.settings.showBilling(id),
                         now,

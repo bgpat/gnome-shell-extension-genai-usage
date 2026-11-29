@@ -153,9 +153,5 @@ async function readCursorUsageSummary(cancellable: Gio.Cancellable): Promise<unk
 }
 
 export async function discoverCursorQuotas(cancellable: Gio.Cancellable): Promise<QuotaMode[]> {
-    const token = await localAccessToken(cancellable);
-    if (!token)
-        return [];
-    const summary = await fetchUsageSummary(token, cancellable);
-    return quotaOptionsFromSummary(summary);
+    return quotaOptionsFromSummary(await readCursorUsageSummary(cancellable));
 }
