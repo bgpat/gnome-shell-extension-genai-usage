@@ -17,24 +17,19 @@ export function createCursorProvider(): Provider {
             return refreshCursor({
                 executablePath: settings.executablePath(id),
                 executableName,
-                allowUnofficial: settings.allowUnofficial(id),
                 cancellable,
                 timeoutSec: 25,
             });
         },
         preferences: {
-            columnHeaderNote: 'Quota details from cursor.com are off until you allow the unofficial source.',
+            columnHeaderNote: 'Reads quota details from cursor.com when enabled.',
             executablePlaceholder: executableName,
-            unofficialQuotas: {
+            dynamicQuotas: {
                 fromSnapshot: snapshot => quotaModesFromQuotas(snapshot.quotas),
                 discover: async cancellable => {
                     const { discoverCursorQuotas } = await loadRuntime();
                     return discoverCursorQuotas(cancellable);
                 },
-            },
-            changeUnofficialSource: async (enable, context) => {
-                const { changeCursorUsageSource } = await loadRuntime();
-                return changeCursorUsageSource(enable, context);
             },
         },
     };

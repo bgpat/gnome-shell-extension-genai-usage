@@ -2,7 +2,7 @@
 
 ## The top bar shows an em dash
 
-The provider is enabled, but it has no quota for the selected mode. ChatGPT needs a signed-in Codex CLI. Cursor percentages need the unofficial source. The menu text is the specific reason.
+The provider is enabled, but it has no quota for the selected mode. ChatGPT needs a signed-in Codex CLI. Cursor percentages need a valid Cursor session. The menu text is the specific reason.
 
 Choose **Hide the provider** or **Show only the icon** under General if the em dash is not useful. That setting does not change the stored numbers.
 
@@ -18,7 +18,7 @@ If Codex is installed but not signed in, run `codex login`. The extension does n
 
 ## Cursor shows a plan but no percentage
 
-That is the official CLI result. `cursor-agent about` can include `subscriptionTier` and still omit quota. Enable **Allow unofficial usage source**, then use **Load** next to quota choices.
+That is the official CLI result. `cursor-agent about` can include `subscriptionTier` and still omit quota. Enable Cursor in **Services** and sign in to the Cursor app or CLI. Quota choices appear after usage refreshes.
 
 If loading fails:
 

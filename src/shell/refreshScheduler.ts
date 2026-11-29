@@ -6,7 +6,6 @@ import type { UsageSnapshot } from '../lib/model.js';
 import { selectQuota } from '../lib/quota.js';
 import { terminateCodexProcesses } from '../gjs/codexAppServer.js';
 import { refreshProvider } from '../gjs/providers/refresh.js';
-import { providerById } from '../lib/providers/registry.js';
 import type { ExtensionSettings } from '../gjs/settings.js';
 import { appendLog } from '../gjs/log.js';
 import { terminateTrackedProcesses } from '../gjs/subprocess.js';
@@ -19,6 +18,7 @@ export class RefreshScheduler {
     private timer = 0;
     private cancellable = new Gio.Cancellable();
     private readonly views = new Map<string, ProviderView>();
+    private readonly requests = new Map<string, symbol>();
     private readonly failures = new Map<string, number>();
     private readonly nextAt = new Map<string, number>();
     onChange: (() => void) | null = null;
@@ -53,6 +53,7 @@ export class RefreshScheduler {
         terminateTrackedProcesses();
         terminateCodexProcesses();
         this.views.clear();
+        this.requests.clear();
         this.failures.clear();
         this.nextAt.clear();
         this.onChange = null;
@@ -66,6 +67,17 @@ export class RefreshScheduler {
     /** Re-arm the timer and fetch fresh provider data (Shell is the single source of truth). */
     onSettingsChanged(): void {
         this.restart();
+        for (const id of this.requests.keys()) {
+            if (!this.settings.enabled(id))
+                this.requests.delete(id);
+        }
+        for (const id of this.views.keys()) {
+            if (!this.settings.enabled(id)) {
+                this.views.delete(id);
+                this.failures.delete(id);
+                this.nextAt.delete(id);
+            }
+        }
         this.scheduleRefreshAll(true);
     }
 
@@ -112,7 +124,7 @@ export class RefreshScheduler {
     }
 
     async refreshOne(id: string, force: boolean): Promise<void> {
-        if (this.cancellable.is_cancelled())
+        if (this.cancellable.is_cancelled() || !this.settings.enabled(id))
             return;
         const waitUntil = this.nextAt.get(id) ?? 0;
         if (!force && Date.now() < waitUntil) {
@@ -120,26 +132,26 @@ export class RefreshScheduler {
             return;
         }
         appendLog('info', `${id} refresh started`, 'background');
-        const snapshot = await refreshProvider(id, this.settings, this.cancellable);
-        if (this.cancellable.is_cancelled())
-            return;
-        const requiresUnofficial = providerById(id)?.requiresUnofficial ?? false;
-        const sourceEnabled = !requiresUnofficial || this.settings.allowUnofficial(id);
-        if (requiresUnofficial && snapshot.availability.state === 'available'
-            && (!this.settings.enabled(id) || !sourceEnabled))
-            return;
-        this.store(id, snapshot, sourceEnabled);
+        const request = Symbol(id);
+        this.requests.set(id, request);
+        try {
+            const snapshot = await refreshProvider(id, this.settings, this.cancellable);
+            if (this.requests.get(id) === request && !this.cancellable.is_cancelled() && this.settings.enabled(id))
+                this.store(id, snapshot);
+        } finally {
+            if (this.requests.get(id) === request)
+                this.requests.delete(id);
+        }
     }
 
-    private store(id: string, snapshot: UsageSnapshot, sourceEnabled: boolean): void {
+    private store(id: string, snapshot: UsageSnapshot): void {
         const unavailableReason = snapshot.availability.state === 'unavailable'
             ? snapshot.availability.reason
             : undefined;
         const previous = this.views.get(id)?.snapshot;
         const keepCache = (unavailableReason !== undefined || snapshot.error !== undefined)
             && this.settings.cachedData === 'show'
-            && previous?.availability.state === 'available'
-            && sourceEnabled;
+            && previous?.availability.state === 'available';
         if (keepCache) {
             appendLog('info', `${id} refresh: keeping cached snapshot after failure`, 'background');
         }

@@ -13,17 +13,16 @@ export function createJevProvider(): Provider {
         ...jevProvider,
         defaultIconUrl: googleFaviconUrl('https://console.typesafe.ai'),
         showsCreditBalance: true,
-        requiresUnofficial: true,
-        refresh: async (settings, cancellable) => {
+        refresh: async (_settings, cancellable) => {
             const { refreshJev } = await loadRuntime();
-            return refreshJev(settings.allowUnofficial(jevProvider.id), cancellable);
+            return refreshJev(cancellable);
         },
         preferences: {
             columnHeaderNote: 'Uses a TypeSafe console session to read available credits.',
             emptyQuotaLabel: 'Available credits',
-            changeUnofficialSource: async (enable, context) => {
-                const { changeJevUsageSource } = await loadRuntime();
-                return changeJevUsageSource(enable, context);
+            changeEnabled: async (enable, context) => {
+                const { changeJevEnabled } = await loadRuntime();
+                return changeJevEnabled(enable, context);
             },
         },
     };

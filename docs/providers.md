@@ -1,6 +1,6 @@
 # Provider capabilities
 
-This page separates official behavior, optional unofficial behavior, and data the extension does not claim to have.
+This page describes the data sources and fields available for each provider.
 
 ## ChatGPT
 
@@ -35,9 +35,9 @@ Commands:
 
 There is no `cursor-agent usage` command and no documented noninteractive `/usage` mode in the CLI help.
 
-## Cursor, unofficial and off by default
+## Cursor web quota
 
-Turning on **Allow unofficial usage source** does three things:
+When Cursor is enabled in **Services**, the extension looks up web quota using the installed Cursor session:
 
 1. Try `cursorAuth/accessToken` from `$XDG_CONFIG_HOME/Cursor/User/globalStorage/state.vscdb` with `sqlite3 -readonly`, when that file and the `sqlite3` CLI exist. The value must be a usable JWT; encrypted or expired values are skipped.
 2. Otherwise read `access_token` (Cursor CLI) or `accessToken` from `$XDG_CONFIG_HOME/cursor/auth.json`.

@@ -17,11 +17,10 @@ export interface SecretPrompt {
     validate: (value: string, cancellable: Gio.Cancellable, setStatus: (message: string) => void) => Promise<string | undefined>;
 }
 
-export interface UsageSourceContext {
+export interface ProviderEnableContext {
     settings: Gio.Settings;
     cancellable: Gio.Cancellable;
     promptForSecret: (prompt: SecretPrompt) => Promise<boolean>;
-    applyQuotaModes: (modes: readonly QuotaMode[]) => void;
 }
 
 interface ProviderPreferences {
@@ -29,11 +28,11 @@ interface ProviderPreferences {
     executablePlaceholder?: string;
     quotaModes?: readonly QuotaMode[];
     emptyQuotaLabel?: string;
-    unofficialQuotas?: {
+    dynamicQuotas?: {
         fromSnapshot: (snapshot: UsageSnapshot) => QuotaMode[];
         discover: (cancellable: Gio.Cancellable) => Promise<QuotaMode[]>;
     };
-    changeUnofficialSource?: (enable: boolean, context: UsageSourceContext) => Promise<boolean>;
+    changeEnabled?: (enable: boolean, context: ProviderEnableContext) => Promise<boolean>;
 }
 
 export interface Provider {
@@ -43,5 +42,4 @@ export interface Provider {
     showsCreditBalance?: boolean;
     refresh: (settings: ExtensionSettings, cancellable: Gio.Cancellable) => Promise<UsageSnapshot>;
     preferences: ProviderPreferences;
-    requiresUnofficial?: boolean;
 }

@@ -9,7 +9,7 @@ import { PROVIDERS } from '../lib/providers/registry.js';
 import { attachProviderGtkImage } from './providerIconView.js';
 import { newServicesTab } from './preferencesTab.js';
 import { promptForValidatedSecret } from './secretValidationDialog.js';
-import { createUnofficialSourceSwitch } from './unofficialSource.js';
+import { createProviderEnableSwitch } from './providerEnableSwitch.js';
 
 interface ProviderColumn {
     provider: Provider;
@@ -21,7 +21,6 @@ interface ProviderColumn {
         showPlan: Gtk.Switch;
         showBilling: Gtk.Switch;
         iconUrl: Gtk.Entry;
-        unofficial: Gtk.Switch | null;
     };
 }
 
@@ -43,7 +42,7 @@ export function createServicesPage(settings: ExtensionSettings): { page: Adw.Pre
     page.add(group);
     const unsubscribe = subscribeShellSnapshots(() => {
         for (const column of columns) {
-            if (column.provider.preferences.unofficialQuotas)
+            if (column.provider.preferences.dynamicQuotas)
                 column.reload();
         }
     });
@@ -73,9 +72,6 @@ function buildProviderColumn(
     const initialModes = preferences.quotaModes ?? [];
     let modes = initialModes;
     let updatingQuota = false;
-
-    const enabled = new Gtk.Switch({ halign: Gtk.Align.CENTER, valign: Gtk.Align.CENTER });
-    providerSettings.bind('enabled', enabled, 'active', Gio.SettingsBindFlags.DEFAULT);
 
     const executable = preferences.executablePlaceholder
         ? new Gtk.Entry({ hexpand: true, placeholder_text: preferences.executablePlaceholder })
@@ -116,28 +112,27 @@ function buildProviderColumn(
     });
 
     let discoveringQuotas = false;
-    const unofficialQuotas = preferences.unofficialQuotas;
+    const dynamicQuotas = preferences.dynamicQuotas;
     const syncDynamicQuotaModes = () => {
-        if (!unofficialQuotas)
+        if (!dynamicQuotas)
             return;
-        if (!settings.allowUnofficial(id)) {
+        if (!settings.enabled(id)) {
             applyModes([]);
             return;
         }
         if (shellSnapshotsAvailable()) {
             const snapshot = snapshotsFromShell().get(id);
             if (snapshot) {
-                const fromSnapshot = unofficialQuotas.fromSnapshot(snapshot);
-                if (fromSnapshot.length > 0)
-                    applyModes(fromSnapshot);
+                const fromSnapshot = dynamicQuotas.fromSnapshot(snapshot);
+                applyModes(fromSnapshot);
             }
             return;
         }
         if (discoveringQuotas)
             return;
         discoveringQuotas = true;
-        void unofficialQuotas.discover(cancellable).then(found => {
-            if (!cancellable.is_cancelled() && settings.allowUnofficial(id))
+        void dynamicQuotas.discover(cancellable).then(found => {
+            if (!cancellable.is_cancelled() && settings.enabled(id))
                 applyModes(found);
         }).catch(() => {
             if (!cancellable.is_cancelled())
@@ -160,25 +155,27 @@ function buildProviderColumn(
     );
     providerSettings.bind('icon-url', iconUrl, 'text', Gio.SettingsBindFlags.DEFAULT);
 
-    const changeUsageSource = preferences.changeUnofficialSource;
-    const unofficial = changeUsageSource ? createUnofficialSourceSwitch(
+    const changeEnabled = preferences.changeEnabled;
+    const managedEnable = changeEnabled ? createProviderEnableSwitch(
         provider,
         providerSettings,
-        (enable, parent) => changeUsageSource(enable, {
+        (enable, parent) => changeEnabled(enable, {
             settings: providerSettings,
             cancellable,
             promptForSecret: prompt => promptForValidatedSecret(parent, cancellable, prompt),
-            applyQuotaModes: applyModes,
         }),
         cancellable,
     ) : null;
+    const enabled = managedEnable?.widget ?? new Gtk.Switch({ halign: Gtk.Align.CENTER, valign: Gtk.Align.CENTER });
+    if (!managedEnable)
+        providerSettings.bind('enabled', enabled, 'active', Gio.SettingsBindFlags.DEFAULT);
 
-    if (unofficialQuotas)
+    if (dynamicQuotas)
         syncDynamicQuotaModes();
 
     const reload = () => {
-        unofficial?.reload();
-        if (unofficialQuotas)
+        managedEnable?.reload();
+        if (dynamicQuotas)
             syncDynamicQuotaModes();
         else
             applyModes(initialModes);
@@ -194,7 +191,6 @@ function buildProviderColumn(
             showPlan,
             showBilling,
             iconUrl,
-            unofficial: unofficial?.widget ?? null,
         },
     };
 }
@@ -230,8 +226,8 @@ function buildServicesMatrix(
         cell: (column: ProviderColumn) => Gtk.Widget;
     }[] = [
         {
-            label: 'Show in top bar',
-            tooltip: 'Off hides this provider from the panel and the General preview.',
+            label: 'Enable',
+            tooltip: 'Collect usage and make this provider available in the panel and General preview.',
             cell: column => centerSwitch(column.cell.enabled),
         },
         {
@@ -240,7 +236,7 @@ function buildServicesMatrix(
         },
         {
             label: 'Top bar quota',
-            tooltip: 'Web quota choices appear after you allow the unofficial source and Shell refreshes.',
+            tooltip: 'Quota choices are based on the usage reported by the enabled provider.',
             cell: column => column.cell.quota,
         },
         {
@@ -254,13 +250,6 @@ function buildServicesMatrix(
         {
             label: 'Icon URL',
             cell: column => column.cell.iconUrl,
-        },
-        {
-            label: 'Allow unofficial usage source',
-            tooltip: 'Allows a provider to read usage from its web console.',
-            cell: column => column.cell.unofficial
-                ? centerSwitch(column.cell.unofficial)
-                : matrixNaCell(),
         },
     ];
 
