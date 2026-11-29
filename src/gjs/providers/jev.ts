@@ -2,6 +2,7 @@ import Gio from 'gi://Gio';
 
 import { unavailableSnapshot, type UsageSnapshot } from '../../lib/model.js';
 import { normalizeJevBilling } from '../../lib/providers/jev/normalize.js';
+import { JEV_PROVIDER_ID } from '../../lib/providers/jev/provider.js';
 import { httpGet } from '../http.js';
 import { appendLog } from '../log.js';
 import { clearKeyringSecret, lookupKeyringSecret, storeKeyringSecret, type KeyringEntry } from '../keyring.js';
@@ -10,11 +11,11 @@ import type { UsageSourceContext } from '../../lib/providers/provider.js';
 
 const CONSOLE = 'https://console.typesafe.ai';
 const cookieEntry = {
-    providerId: 'jev',
+    providerId: JEV_PROVIDER_ID,
     name: 'Cookie',
 } satisfies KeyringEntry;
 const cookieLabel = 'GenAI Usage — Jev session';
-const unavailable = (reason: string) => unavailableSnapshot('jev', 'Jev', 'unofficial', reason);
+const unavailable = (reason: string) => unavailableSnapshot(JEV_PROVIDER_ID, 'Jev', 'unofficial', reason);
 
 export async function changeJevUsageSource(
     enable: boolean,
