@@ -9,7 +9,6 @@ import { appendLog, syncMinLogLevelFromSettings } from './log.js';
 
 export const MAIN_SCHEMA = 'org.gnome.shell.extensions.genai-usage';
 export const PROVIDER_SCHEMA = 'org.gnome.shell.extensions.genai-usage.provider';
-export const UNOFFICIAL_SOURCE_SETTING = 'allow-unofficial-sources';
 export const REFRESH_CHOICES = [1, 5, 15, 30] as const;
 
 const MAIN_PATH = '/org/gnome/shell/extensions/genai-usage/';
@@ -61,6 +60,11 @@ export class ExtensionSettings {
         if (!schema)
             throw new Error(`Missing GSettings schema ${schemaId}`);
         const settings = new Gio.Settings({ settings_schema: schema });
+        if (id === 'jev' && settings.get_boolean('allow-unofficial-sources')) {
+            // Older versions enabled Jev by default, then activated its cookie separately.
+            if (settings.get_user_value('enabled') !== null || settings.set_boolean('enabled', true))
+                settings.reset('allow-unofficial-sources');
+        }
         this.providers.set(id, settings);
         return settings;
     }
@@ -181,10 +185,6 @@ export class ExtensionSettings {
 
     iconUrl(id: string): string {
         return this.provider(id).get_string('icon-url');
-    }
-
-    allowUnofficial(id: string): boolean {
-        return this.provider(id).get_boolean(UNOFFICIAL_SOURCE_SETTING);
     }
 
     resetAll(): void {

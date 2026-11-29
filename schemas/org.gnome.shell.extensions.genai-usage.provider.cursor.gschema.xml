@@ -31,10 +31,5 @@
       <summary>Icon URL</summary>
       <description>HTTPS URL for this provider icon. Empty uses the built-in default.</description>
     </key>
-    <key name="allow-unofficial-sources" type="b">
-      <default>false</default>
-      <summary>Allow unofficial sources</summary>
-      <description>Allow this provider to read a local CLI session and call an unofficial usage endpoint. Off by default.</description>
-    </key>
   </schema>
 </schemalist>

@@ -6,21 +6,20 @@ import type { UsageSnapshot } from '../lib/model.js';
 import { selectQuota } from '../lib/quota.js';
 import { terminateCodexProcesses } from '../gjs/codexAppServer.js';
 import { refreshProvider } from '../gjs/providers/refresh.js';
-import { providerById } from '../lib/providers/registry.js';
 import type { ExtensionSettings } from '../gjs/settings.js';
 import { appendLog } from '../gjs/log.js';
 import { terminateTrackedProcesses } from '../gjs/subprocess.js';
 
-export interface ProviderView {
+interface ProviderState {
     snapshot?: UsageSnapshot;
+    failures: number;
+    nextAt: number;
 }
 
 export class RefreshScheduler {
     private timer = 0;
     private cancellable = new Gio.Cancellable();
-    private readonly views = new Map<string, ProviderView>();
-    private readonly failures = new Map<string, number>();
-    private readonly nextAt = new Map<string, number>();
+    private readonly providers = new Map<string, ProviderState>();
     onChange: (() => void) | null = null;
 
     constructor(private readonly settings: ExtensionSettings) {}
@@ -52,9 +51,7 @@ export class RefreshScheduler {
         this.cancellable.cancel();
         terminateTrackedProcesses();
         terminateCodexProcesses();
-        this.views.clear();
-        this.failures.clear();
-        this.nextAt.clear();
+        this.providers.clear();
         this.onChange = null;
     }
 
@@ -66,18 +63,22 @@ export class RefreshScheduler {
     /** Re-arm the timer and fetch fresh provider data (Shell is the single source of truth). */
     onSettingsChanged(): void {
         this.restart();
+        for (const id of this.providers.keys()) {
+            if (!this.settings.enabled(id))
+                this.providers.delete(id);
+        }
         this.scheduleRefreshAll(true);
     }
 
-    view(id: string): ProviderView {
-        return this.views.get(id) ?? {};
+    snapshot(id: string): UsageSnapshot | undefined {
+        return this.providers.get(id)?.snapshot;
     }
 
     snapshots(): Map<string, UsageSnapshot> {
         const map = new Map<string, UsageSnapshot>();
-        for (const [id, view] of this.views) {
-            if (view.snapshot)
-                map.set(id, view.snapshot);
+        for (const [id, { snapshot }] of this.providers) {
+            if (snapshot)
+                map.set(id, snapshot);
         }
         return map;
     }
@@ -112,42 +113,36 @@ export class RefreshScheduler {
     }
 
     async refreshOne(id: string, force: boolean): Promise<void> {
-        if (this.cancellable.is_cancelled())
+        if (this.cancellable.is_cancelled() || !this.settings.enabled(id))
             return;
-        const waitUntil = this.nextAt.get(id) ?? 0;
+        const previous = this.providers.get(id);
+        const waitUntil = previous?.nextAt ?? 0;
         if (!force && Date.now() < waitUntil) {
             appendLog('debug', `${id} refresh skipped until ${new Date(waitUntil).toISOString()}`, 'background');
             return;
         }
         appendLog('info', `${id} refresh started`, 'background');
+        // Replace the state so older requests cannot publish after a newer refresh or disable.
+        const state = previous ? { ...previous } : { failures: 0, nextAt: 0 };
+        this.providers.set(id, state);
         const snapshot = await refreshProvider(id, this.settings, this.cancellable);
-        if (this.cancellable.is_cancelled())
-            return;
-        const requiresUnofficial = providerById(id)?.requiresUnofficial ?? false;
-        const sourceEnabled = !requiresUnofficial || this.settings.allowUnofficial(id);
-        if (requiresUnofficial && snapshot.availability.state === 'available'
-            && (!this.settings.enabled(id) || !sourceEnabled))
-            return;
-        this.store(id, snapshot, sourceEnabled);
+        if (this.providers.get(id) === state && !this.cancellable.is_cancelled() && this.settings.enabled(id))
+            this.store(id, state, snapshot);
     }
 
-    private store(id: string, snapshot: UsageSnapshot, sourceEnabled: boolean): void {
+    private store(id: string, state: ProviderState, snapshot: UsageSnapshot): void {
         const unavailableReason = snapshot.availability.state === 'unavailable'
             ? snapshot.availability.reason
             : undefined;
-        const previous = this.views.get(id)?.snapshot;
+        const previous = state.snapshot;
         const keepCache = (unavailableReason !== undefined || snapshot.error !== undefined)
             && this.settings.cachedData === 'show'
-            && previous?.availability.state === 'available'
-            && sourceEnabled;
+            && previous?.availability.state === 'available';
         if (keepCache) {
             appendLog('info', `${id} refresh: keeping cached snapshot after failure`, 'background');
         }
-        this.views.set(id, {
-            snapshot: keepCache ? previous : snapshot,
-        });
-
-        const stored = keepCache ? previous! : snapshot;
+        const stored = keepCache ? previous : snapshot;
+        state.snapshot = stored;
 
         if (snapshot.error && unavailableReason === undefined) {
             appendLog('warn', `${id} refresh: ${snapshot.error}`, 'background');
@@ -161,17 +156,16 @@ export class RefreshScheduler {
                 remaining ? `${id} refresh: ok (${remaining})` : `${id} refresh: ok`,
                 'background',
             );
-            this.failures.set(id, 0);
-            this.nextAt.delete(id);
+            state.failures = 0;
+            state.nextAt = 0;
             return;
         }
         if (unavailableReason !== undefined) {
             appendLog('warn', `${id} refresh: ${unavailableReason}`, 'background');
         }
-        const fails = (this.failures.get(id) ?? 0) + 1;
-        this.failures.set(id, fails);
+        const fails = ++state.failures;
         const delay = Math.min(this.settings.refreshInterval * 60_000 * 2 ** (fails - 1), 30 * 60_000);
-        this.nextAt.set(id, Date.now() + delay);
+        state.nextAt = Date.now() + delay;
         appendLog(
             'debug',
             `${id} refresh backoff: ${fails} failure(s), next after ${Math.round(delay / 1000)}s`,

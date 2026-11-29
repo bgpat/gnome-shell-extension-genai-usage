@@ -6,8 +6,7 @@ import { jevProvider } from '../../lib/providers/jev/provider.js';
 import { httpGet } from '../http.js';
 import { appendLog } from '../log.js';
 import { clearKeyringSecret, lookupKeyringSecret, storeKeyringSecret, type KeyringEntry } from '../keyring.js';
-import { UNOFFICIAL_SOURCE_SETTING } from '../settings.js';
-import type { UsageSourceContext } from '../../lib/providers/provider.js';
+import type { ProviderEnableContext } from '../../lib/providers/provider.js';
 
 const CONSOLE = 'https://console.typesafe.ai';
 const cookieEntry = {
@@ -16,9 +15,9 @@ const cookieEntry = {
 } satisfies KeyringEntry;
 const unavailable = (reason: string) => unavailableSnapshot(jevProvider.id, jevProvider.displayName, 'unofficial', reason);
 
-export async function changeJevUsageSource(
+export async function changeJevEnabled(
     enable: boolean,
-    { settings, cancellable, promptForSecret }: UsageSourceContext,
+    { settings, cancellable, promptForSecret }: ProviderEnableContext,
 ): Promise<boolean> {
     if (!enable) {
         await deactivateJev(settings, cancellable);
@@ -26,7 +25,7 @@ export async function changeJevUsageSource(
     }
 
     return promptForSecret({
-        title: 'Enable Jev usage source',
+        title: 'Enable Jev',
         instructions: 'Paste the full Cookie request header from the TypeSafe console Billing page.',
         placeholder: 'Cookie: session_id=****',
         help: {
@@ -38,10 +37,7 @@ export async function changeJevUsageSource(
     });
 }
 
-export async function refreshJev(allowUnofficial: boolean, cancellable: Gio.Cancellable): Promise<UsageSnapshot> {
-    if (!allowUnofficial)
-        return unavailable('Enable the unofficial usage source for Jev in Services');
-
+export async function refreshJev(cancellable: Gio.Cancellable): Promise<UsageSnapshot> {
     let rawCookie: string | null;
     try {
         rawCookie = await lookupKeyringSecret(cookieEntry, cancellable);
@@ -49,7 +45,7 @@ export async function refreshJev(allowUnofficial: boolean, cancellable: Gio.Canc
         return unavailable('Could not access the GNOME keyring. Check that it is installed and unlocked');
     }
     if (rawCookie === null)
-        return unavailable('Turn the Jev unofficial source off and back on in Services to enter a TypeSafe cookie');
+        return unavailable('Turn Jev off and back on in Services to enter a TypeSafe cookie');
 
     const cookie = parseJevCookie(rawCookie);
     if (!cookie)
@@ -78,7 +74,7 @@ async function fetchJevBilling(cookie: string, cancellable: Gio.Cancellable): Pr
         });
         if (response.status === 401 || (response.status >= 300 && response.status < 400)
             || (response.status === 200 && response.contentType === 'text/html'))
-            return unavailable('Sign in to the TypeSafe console again and turn the Jev unofficial source off and back on in Services');
+            return unavailable('Sign in to the TypeSafe console again and turn Jev off and back on in Services');
         if (response.status !== 200)
             return unavailable(`TypeSafe billing request failed (HTTP ${response.status})`);
 
@@ -102,7 +98,7 @@ async function activateJev(
     }
 
     setStatus('Checking the TypeSafe session…');
-    appendLog('info', 'Services: validating the Jev unofficial usage source.', 'user');
+    appendLog('info', 'Services: validating the Jev session.', 'user');
     const snapshot = await fetchJevBilling(cookie, cancellable);
     if (cancellable.is_cancelled())
         return undefined;
@@ -121,7 +117,7 @@ async function deactivateJev(settings: Gio.Settings, cancellable: Gio.Cancellabl
     } catch {
         throw new Error('Could not remove the Jev cookie. Check that the GNOME keyring is installed and unlocked.');
     }
-    if (!settings.set_boolean(UNOFFICIAL_SOURCE_SETTING, false))
+    if (!settings.set_boolean('enabled', false))
         throw new Error('The setting could not be saved.');
 }
 
@@ -137,14 +133,14 @@ async function saveJevActivation(cookie: string, settings: Gio.Settings, cancell
     }
 
     try {
-        if (!cancellable.is_cancelled() && settings.set_boolean(UNOFFICIAL_SOURCE_SETTING, true))
+        if (!cancellable.is_cancelled() && settings.set_boolean('enabled', true))
             return undefined;
     } catch {
-        appendLog('warn', 'Services: could not write the Jev unofficial usage setting.', 'user');
+        appendLog('warn', 'Services: could not write the Jev enabled setting.', 'user');
     }
 
     await discardJevCookie();
-    return 'Could not enable the Jev usage source. Try again.';
+    return 'Could not enable Jev. Try again.';
 }
 
 async function discardJevCookie(): Promise<void> {
