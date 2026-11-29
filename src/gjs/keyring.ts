@@ -4,9 +4,15 @@ import GLib from 'gi://GLib';
 import { runProcess } from './subprocess.js';
 
 export interface KeyringEntry {
-    schemaName: string;
-    // Secret Service lookup attributes are public metadata.
-    attributes: Record<string, string>;
+    providerId: string;
+    name: string;
+}
+
+export function keyringIdentity({ providerId, name }: KeyringEntry) {
+    return {
+        schemaName: `io.github.bgpat.GenaiUsage.${name}`,
+        attributes: { provider: providerId },
+    };
 }
 
 export async function lookupKeyringSecret(entry: KeyringEntry, cancellable: Gio.Cancellable): Promise<string | null> {
@@ -14,7 +20,7 @@ export async function lookupKeyringSecret(entry: KeyringEntry, cancellable: Gio.
     if (!helper)
         throw new Error('Keyring helper path is unavailable');
     const result = await runProcess({
-        argv: ['gjs', '-m', helper, entry.schemaName, JSON.stringify(entry.attributes)],
+        argv: ['gjs', '-m', helper, entry.providerId, entry.name],
         timeoutSec: 5,
         cancellable,
     });
@@ -28,11 +34,11 @@ export async function lookupKeyringSecret(entry: KeyringEntry, cancellable: Gio.
 
 export async function openKeyring(entry: KeyringEntry) {
     const { default: Secret } = await import('gi://Secret?version=1');
-    const fields = Object.fromEntries(
-        Object.keys(entry.attributes).map(name => [name, Secret.SchemaAttributeType.STRING]),
-    );
-    const schema = new Secret.Schema(entry.schemaName, Secret.SchemaFlags.NONE, fields);
-    return { Secret, schema };
+    const { schemaName, attributes } = keyringIdentity(entry);
+    const schema = new Secret.Schema(schemaName, Secret.SchemaFlags.NONE, {
+        provider: Secret.SchemaAttributeType.STRING,
+    });
+    return { Secret, schema, attributes };
 }
 
 export async function storeKeyringSecret(
@@ -41,22 +47,22 @@ export async function storeKeyringSecret(
     secret: string,
     cancellable: Gio.Cancellable,
 ): Promise<boolean> {
-    const { Secret, schema } = await openKeyring(entry);
+    const { Secret, schema, attributes } = await openKeyring(entry);
     const collection = GLib.getenv('GENAI_USAGE_DEV_SESSION_KEYRING') === '1'
         ? Secret.COLLECTION_SESSION
         : Secret.COLLECTION_DEFAULT;
     return new Promise((resolve, reject) => {
         Secret.password_store(
-            schema, entry.attributes, collection, label, secret, cancellable,
+            schema, attributes, collection, label, secret, cancellable,
             (_source, result) => finish(result, value => Secret.password_store_finish(value), resolve, reject),
         );
     });
 }
 
 export async function clearKeyringSecret(entry: KeyringEntry, cancellable: Gio.Cancellable): Promise<void> {
-    const { Secret, schema } = await openKeyring(entry);
+    const { Secret, schema, attributes } = await openKeyring(entry);
     await new Promise<boolean>((resolve, reject) => {
-        Secret.password_clear(schema, entry.attributes, cancellable, (_source, result) => {
+        Secret.password_clear(schema, attributes, cancellable, (_source, result) => {
             finish(result, value => Secret.password_clear_finish(value), resolve, reject);
         });
     });

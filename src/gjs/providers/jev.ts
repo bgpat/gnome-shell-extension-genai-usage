@@ -10,8 +10,8 @@ import type { UsageSourceContext } from '../../lib/providers/provider.js';
 
 const CONSOLE = 'https://console.typesafe.ai';
 const cookieEntry = {
-    schemaName: 'io.github.bgpat.GenaiUsage.Cookie',
-    attributes: { provider: 'jev' },
+    providerId: 'jev',
+    name: 'Cookie',
 } satisfies KeyringEntry;
 const cookieLabel = 'GenAI Usage — Jev session';
 const unavailable = (reason: string) => unavailableSnapshot('jev', 'Jev', 'unofficial', reason);

@@ -4,9 +4,10 @@ import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import System from 'system';
 
-import { finish, openKeyring, type KeyringEntry } from './keyring.js';
+import { finish, keyringIdentity, openKeyring, type KeyringEntry } from './keyring.js';
 
-function searchItems({ schemaName, attributes }: KeyringEntry): [string[], string[]] {
+function searchItems(entry: KeyringEntry): [string[], string[]] {
+    const { schemaName, attributes } = keyringIdentity(entry);
     const reply = Gio.DBus.session.call_sync(
         'org.freedesktop.secrets',
         '/org/freedesktop/secrets',
@@ -29,18 +30,19 @@ async function lookup(entry: KeyringEntry): Promise<string | null> {
         return null;
     }
 
-    const { Secret, schema } = await openKeyring(entry);
+    const { Secret, schema, attributes } = await openKeyring(entry);
     return new Promise((resolve, reject) => {
-        Secret.password_lookup(schema, entry.attributes, new Gio.Cancellable(), (_source, result) => {
+        Secret.password_lookup(schema, attributes, new Gio.Cancellable(), (_source, result) => {
             finish(result, value => Secret.password_lookup_finish(value), resolve, reject);
         });
     });
 }
 
 try {
-    const [schemaName, attributesJson] = ARGV;
-    const entry: KeyringEntry = { schemaName, attributes: JSON.parse(attributesJson) };
-    print(JSON.stringify(await lookup(entry)));
+    const [providerId, name] = ARGV;
+    if (!providerId || !name)
+        System.exit(1);
+    print(JSON.stringify(await lookup({ providerId, name })));
 } catch {
     // Stdout is reserved for the result. Never log the cookie.
     System.exit(1);
