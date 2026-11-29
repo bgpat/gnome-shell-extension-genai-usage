@@ -3,18 +3,20 @@ import type { Provider } from '../provider.js';
 
 const loadRuntime = () => import('../../../gjs/providers/jev.js');
 
-export const JEV_PROVIDER_ID = 'jev';
+export const jevProvider = {
+    id: 'jev',
+    displayName: 'Jev',
+} as const;
 
 export function createJevProvider(): Provider {
     return {
-        id: JEV_PROVIDER_ID,
-        displayName: 'Jev',
+        ...jevProvider,
         defaultIconUrl: googleFaviconUrl('https://console.typesafe.ai'),
         showsCreditBalance: true,
         requiresUnofficial: true,
         refresh: async (settings, cancellable) => {
             const { refreshJev } = await loadRuntime();
-            return refreshJev(settings.allowUnofficial(JEV_PROVIDER_ID), cancellable);
+            return refreshJev(settings.allowUnofficial(jevProvider.id), cancellable);
         },
         preferences: {
             columnHeaderNote: 'Uses a TypeSafe console session to read available credits.',

@@ -1,6 +1,6 @@
 import { displayPlan, formatMoney } from '../../format.js';
 import { billingOverview, billingText } from './billingOverview.js';
-import { JEV_PROVIDER_ID } from './provider.js';
+import { jevProvider } from './provider.js';
 import { finiteNumber, isRecord, type UsageSnapshot } from '../../model.js';
 
 export function normalizeJevBilling(response: unknown, refreshedAt: number): UsageSnapshot | undefined {
@@ -19,8 +19,8 @@ export function normalizeJevBilling(response: unknown, refreshedAt: number): Usa
         { label: 'Free credits remaining', amount: finiteNumber(billing.freeCreditsRemaining) },
     ].filter(row => row.amount !== undefined);
     return {
-        providerId: JEV_PROVIDER_ID,
-        displayName: 'Jev',
+        providerId: jevProvider.id,
+        displayName: jevProvider.displayName,
         source: 'unofficial',
         availability: { state: 'available' },
         quotas: remainingPercent === undefined
