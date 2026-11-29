@@ -43,7 +43,7 @@ export async function openKeyring(entry: KeyringEntry) {
 
 export async function storeKeyringSecret(
     entry: KeyringEntry,
-    label: string,
+    providerDisplayName: string,
     secret: string,
     cancellable: Gio.Cancellable,
 ): Promise<boolean> {
@@ -51,6 +51,7 @@ export async function storeKeyringSecret(
     const collection = GLib.getenv('GENAI_USAGE_DEV_SESSION_KEYRING') === '1'
         ? Secret.COLLECTION_SESSION
         : Secret.COLLECTION_DEFAULT;
+    const label = `GenAI Usage — ${providerDisplayName} ${entry.name}`;
     return new Promise((resolve, reject) => {
         Secret.password_store(
             schema, attributes, collection, label, secret, cancellable,

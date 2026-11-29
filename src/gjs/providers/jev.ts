@@ -14,7 +14,6 @@ const cookieEntry = {
     providerId: jevProvider.id,
     name: 'Cookie',
 } satisfies KeyringEntry;
-const cookieLabel = 'GenAI Usage — Jev session';
 const unavailable = (reason: string) => unavailableSnapshot(jevProvider.id, jevProvider.displayName, 'unofficial', reason);
 
 export async function changeJevUsageSource(
@@ -128,7 +127,7 @@ async function deactivateJev(settings: Gio.Settings, cancellable: Gio.Cancellabl
 
 async function saveJevActivation(cookie: string, settings: Gio.Settings, cancellable: Gio.Cancellable): Promise<string | undefined> {
     try {
-        if (!await storeKeyringSecret(cookieEntry, cookieLabel, cookie, cancellable))
+        if (!await storeKeyringSecret(cookieEntry, jevProvider.displayName, cookie, cancellable))
             throw new Error('Could not save the cookie');
     } catch {
         if (cancellable.is_cancelled())
