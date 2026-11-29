@@ -19,12 +19,13 @@ describe('GSettings schema', () => {
         expect(mainXml).toContain('path="/org/gnome/shell/extensions/genai-usage/"');
         expect(mainXml).not.toContain('genai-usage.provider');
 
+        const providerSchema = 'org.gnome.shell.extensions.genai-usage.provider';
+        const providerXml = readFileSync(join(schemaDir, `${providerSchema}.gschema.xml`), 'utf8');
+        expect(providerXml).toContain(`<schema id="${providerSchema}">`);
         for (const id of KNOWN_PROVIDER_IDS) {
-            const filename = `org.gnome.shell.extensions.genai-usage.provider.${id}.gschema.xml`;
-            const providerXml = readFileSync(join(schemaDir, filename), 'utf8');
-            expect(providerXml).toContain(`id="org.gnome.shell.extensions.genai-usage.provider.${id}"`);
+            const path = `/org/gnome/shell/extensions/genai-usage/providers/${id}/`;
             expect(providerXml).toContain(
-                `path="/org/gnome/shell/extensions/genai-usage/providers/${id}/"`,
+                `<schema id="${providerSchema}.${id}" path="${path}" extends="${providerSchema}">`,
             );
         }
 
@@ -37,7 +38,7 @@ describe('GSettings schema', () => {
             );
             expect(compiled.status, compiled.stderr).toBe(0);
             const xmlNames = readdirSync(schemaDir).filter(name => name.endsWith('.gschema.xml'));
-            expect(xmlNames.length).toBe(1 + KNOWN_PROVIDER_IDS.length);
+            expect(xmlNames.length).toBe(2);
         } finally {
             rmSync(dir, { recursive: true, force: true });
         }
