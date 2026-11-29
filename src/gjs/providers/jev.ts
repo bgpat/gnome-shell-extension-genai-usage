@@ -1,15 +1,20 @@
 import Gio from 'gi://Gio';
-import GLib from 'gi://GLib';
 
 import { unavailableSnapshot, type UsageSnapshot } from '../../lib/model.js';
 import { normalizeJevBilling } from '../../lib/providers/jev/normalize.js';
+import { jevProvider } from '../../lib/providers/jev/provider.js';
 import { httpGet } from '../http.js';
 import { appendLog } from '../log.js';
+import { clearKeyringSecret, lookupKeyringSecret, storeKeyringSecret, type KeyringEntry } from '../keyring.js';
 import { UNOFFICIAL_SOURCE_SETTING } from '../settings.js';
 import type { UsageSourceContext } from '../../lib/providers/provider.js';
 
 const CONSOLE = 'https://console.typesafe.ai';
-const unavailable = (reason: string) => unavailableSnapshot('jev', 'Jev', 'unofficial', reason);
+const cookieEntry = {
+    providerId: jevProvider.id,
+    name: 'Cookie',
+} satisfies KeyringEntry;
+const unavailable = (reason: string) => unavailableSnapshot(jevProvider.id, jevProvider.displayName, 'unofficial', reason);
 
 export async function changeJevUsageSource(
     enable: boolean,
@@ -39,7 +44,7 @@ export async function refreshJev(allowUnofficial: boolean, cancellable: Gio.Canc
 
     let rawCookie: string | null;
     try {
-        rawCookie = await lookupJevCookie(cancellable);
+        rawCookie = await lookupKeyringSecret(cookieEntry, cancellable);
     } catch {
         return unavailable('Could not access the GNOME keyring. Check that it is installed and unlocked');
     }
@@ -112,7 +117,7 @@ async function activateJev(
 
 async function deactivateJev(settings: Gio.Settings, cancellable: Gio.Cancellable): Promise<void> {
     try {
-        await clearJevCookie(cancellable);
+        await clearKeyringSecret(cookieEntry, cancellable);
     } catch {
         throw new Error('Could not remove the Jev cookie. Check that the GNOME keyring is installed and unlocked.');
     }
@@ -122,7 +127,7 @@ async function deactivateJev(settings: Gio.Settings, cancellable: Gio.Cancellabl
 
 async function saveJevActivation(cookie: string, settings: Gio.Settings, cancellable: Gio.Cancellable): Promise<string | undefined> {
     try {
-        if (!await saveJevCookie(cookie, cancellable))
+        if (!await storeKeyringSecret(cookieEntry, jevProvider.displayName, cookie, cancellable))
             throw new Error('Could not save the cookie');
     } catch {
         if (cancellable.is_cancelled())
@@ -144,59 +149,10 @@ async function saveJevActivation(cookie: string, settings: Gio.Settings, cancell
 
 async function discardJevCookie(): Promise<void> {
     try {
-        await clearJevCookie(new Gio.Cancellable());
+        await clearKeyringSecret(cookieEntry, new Gio.Cancellable());
     } catch {
         appendLog('warn', 'Services: could not remove the Jev cookie after an incomplete activation.', 'user');
     }
-}
-
-const attributes = { provider: 'jev' };
-
-async function keyring() {
-    const { default: Secret } = await import('gi://Secret?version=1');
-    const schema = new Secret.Schema('io.github.bgpat.GenaiUsage.Cookie', Secret.SchemaFlags.NONE, {
-        provider: Secret.SchemaAttributeType.STRING,
-    });
-    return { Secret, schema };
-}
-
-function finish<T>(result: Gio.AsyncResult, read: (result: Gio.AsyncResult) => T, resolve: (value: T) => void, reject: (error: unknown) => void): void {
-    try {
-        resolve(read(result));
-    } catch (error) {
-        reject(error);
-    }
-}
-
-async function lookupJevCookie(cancellable: Gio.Cancellable): Promise<string | null> {
-    const { Secret, schema } = await keyring();
-    return new Promise((resolve, reject) => {
-        Secret.password_lookup(schema, attributes, cancellable, (_source, result) => {
-            finish(result, value => Secret.password_lookup_finish(value), resolve, reject);
-        });
-    });
-}
-
-async function saveJevCookie(cookie: string, cancellable: Gio.Cancellable): Promise<boolean> {
-    const { Secret, schema } = await keyring();
-    const collection = GLib.getenv('GENAI_USAGE_DEV_SESSION_KEYRING') === '1'
-        ? Secret.COLLECTION_SESSION
-        : Secret.COLLECTION_DEFAULT;
-    return new Promise((resolve, reject) => {
-        Secret.password_store(
-            schema, attributes, collection, 'GenAI Usage — Jev session', cookie, cancellable,
-            (_source, result) => finish(result, value => Secret.password_store_finish(value), resolve, reject),
-        );
-    });
-}
-
-async function clearJevCookie(cancellable: Gio.Cancellable): Promise<void> {
-    const { Secret, schema } = await keyring();
-    await new Promise<boolean>((resolve, reject) => {
-        Secret.password_clear(schema, attributes, cancellable, (_source, result) => {
-            finish(result, value => Secret.password_clear_finish(value), resolve, reject);
-        });
-    });
 }
 
 function parseJevCookie(value: string): string | undefined {
