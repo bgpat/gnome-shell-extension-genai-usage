@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <schemalist>
-  <schema id="org.gnome.shell.extensions.genai-usage.provider.jev" path="/org/gnome/shell/extensions/genai-usage/providers/jev/">
+  <schema id="org.gnome.shell.extensions.genai-usage.provider">
     <key name="enabled" type="b">
-      <default>false</default>
+      <default>true</default>
       <summary>Enabled</summary>
       <description>Whether this provider is active. Order and visibility are kept while it is disabled.</description>
     </key>
@@ -31,6 +31,16 @@
       <summary>Icon URL</summary>
       <description>HTTPS URL for this provider icon. Empty uses the built-in default.</description>
     </key>
+  </schema>
+
+  <schema id="org.gnome.shell.extensions.genai-usage.provider.chatgpt" path="/org/gnome/shell/extensions/genai-usage/providers/chatgpt/" extends="org.gnome.shell.extensions.genai-usage.provider">
+  </schema>
+
+  <schema id="org.gnome.shell.extensions.genai-usage.provider.cursor" path="/org/gnome/shell/extensions/genai-usage/providers/cursor/" extends="org.gnome.shell.extensions.genai-usage.provider">
+  </schema>
+
+  <schema id="org.gnome.shell.extensions.genai-usage.provider.jev" path="/org/gnome/shell/extensions/genai-usage/providers/jev/" extends="org.gnome.shell.extensions.genai-usage.provider">
+    <override name="enabled">false</override>
     <key name="allow-unofficial-sources" type="b">
       <default>false</default>
       <summary>Legacy Jev activation</summary>
