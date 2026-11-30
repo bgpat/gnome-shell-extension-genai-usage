@@ -5,7 +5,6 @@ import Gtk from 'gi://Gtk';
 
 import { refreshProvider } from '../gjs/providers/refresh.js';
 import {
-    shellSnapshotsAvailable,
     snapshotsFromShell,
     subscribeShellSnapshots,
 } from '../gjs/usageDBusClient.js';
@@ -15,6 +14,7 @@ import type { UsageSnapshot } from '../lib/model.js';
 import { previewOrder, reorderTarget, type PillBound } from '../lib/barReorder.js';
 import { placeProvider, visibleIds, type LayoutState } from '../lib/layout.js';
 import { appendLog } from '../gjs/log.js';
+import { shellErrorText } from '../lib/shellError.js';
 import type { ExtensionSettings } from '../gjs/settings.js';
 import { attachProviderGtkImage } from './providerIconView.js';
 
@@ -32,6 +32,8 @@ export class TopBarEditor {
     private readonly slideAnim: Adw.TimedAnimation;
     private writing = false;
     private loadingSnapshots = false;
+    private localSettingsKey?: string;
+    private readonly unsubscribe: () => void;
     private draggingId: string | null = null;
     private dragStartIndex = 0;
     private dragOriginX = 0;
@@ -39,7 +41,7 @@ export class TopBarEditor {
     private applyingPreview = false;
     private readonly pillIds = new Map<Gtk.Box, string>();
     private readonly cancellable = new Gio.Cancellable();
-    private readonly snapshots = new Map<string, UsageSnapshot>();
+    private snapshots: ReadonlyMap<string, UsageSnapshot> = new Map();
 
     constructor(private readonly settings: ExtensionSettings) {
         const previewBar = new Gtk.Box({
@@ -70,14 +72,17 @@ export class TopBarEditor {
             vscrollbar_policy: Gtk.PolicyType.NEVER,
         }));
 
-        subscribeShellSnapshots(() => {
-            this.applyShellSnapshots(snapshotsFromShell());
-        });
+        this.unsubscribe = subscribeShellSnapshots(snapshots => this.applyShellSnapshots(snapshots));
         this.widget.connect('map', () => {
             this.ensureShiftProvider();
             this.loadSnapshots();
         });
         this.render();
+    }
+
+    destroy(): void {
+        this.unsubscribe();
+        this.cancellable.cancel();
     }
 
     reload(): void {
@@ -104,13 +109,25 @@ export class TopBarEditor {
     private loadSnapshots(): void {
         if (this.loadingSnapshots || this.cancellable.is_cancelled())
             return;
-        if (shellSnapshotsAvailable()) {
-            this.applyShellSnapshots(snapshotsFromShell());
-            return;
-        }
         this.loadingSnapshots = true;
         void (async () => {
-            for (const id of KNOWN_PROVIDER_IDS) {
+            const snapshots = await snapshotsFromShell();
+            if (this.cancellable.is_cancelled())
+                return;
+            if (snapshots) {
+                this.localSettingsKey = undefined;
+                this.applyShellSnapshots(snapshots);
+                return;
+            }
+            const enabled = KNOWN_PROVIDER_IDS.filter(id => this.settings.enabled(id));
+            const key = JSON.stringify(enabled.map(id => [
+                id, this.settings.executablePath(id),
+                this.settings.provider(id).get_boolean('allow-unofficial-sources'),
+            ]));
+            if (key === this.localSettingsKey)
+                return;
+            const localSnapshots = new Map<string, UsageSnapshot>();
+            for (const id of enabled) {
                 if (this.cancellable.is_cancelled())
                     return;
                 if (!this.enabled().has(id))
@@ -118,18 +135,20 @@ export class TopBarEditor {
                 const snapshot = await refreshProvider(id, this.settings, this.cancellable);
                 if (this.cancellable.is_cancelled())
                     return;
-                this.snapshots.set(id, snapshot);
+                localSnapshots.set(id, snapshot);
             }
-            this.loadingSnapshots = false;
-            if (!this.draggingId)
-                this.render();
-        })();
+            this.localSettingsKey = key;
+            this.applyShellSnapshots(localSnapshots);
+        })().catch(error => {
+            if (!this.cancellable.is_cancelled())
+                appendLog('warn', `Preview refresh failed: ${shellErrorText(error)}`, 'background');
+        }).finally(() => { this.loadingSnapshots = false; });
     }
 
     private applyShellSnapshots(fromShell: ReadonlyMap<string, UsageSnapshot>): void {
-        this.snapshots.clear();
-        for (const [id, snapshot] of fromShell)
-            this.snapshots.set(id, snapshot);
+        if (this.snapshots === fromShell)
+            return;
+        this.snapshots = fromShell;
         if (!this.draggingId)
             this.render();
     }
