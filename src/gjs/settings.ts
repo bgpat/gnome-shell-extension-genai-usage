@@ -25,7 +25,7 @@ export class ExtensionSettings {
     private readonly source: Gio.SettingsSchemaSource;
     private readonly providers = new Map<string, Gio.Settings>();
     private readonly bindings: { settings: Gio.Settings; id: number }[] = [];
-    private onChanged: (() => void) | null = null;
+    private onChanged: ((scope: string, key: string) => void) | null = null;
 
     constructor(dir: Gio.File) {
         this.extensionDir = dir;
@@ -69,7 +69,7 @@ export class ExtensionSettings {
         return settings;
     }
 
-    watch(callback: () => void, logOrigin?: 'shell' | 'prefs'): void {
+    watch(callback: (scope: string, key: string) => void, logOrigin?: 'shell' | 'prefs'): void {
         this.onChanged = callback;
         this.bindChanged(this.main, 'main', logOrigin);
         for (const id of KNOWN_PROVIDER_IDS)
@@ -87,7 +87,7 @@ export class ExtensionSettings {
                     'user',
                 );
             }
-            this.onChanged?.();
+            this.onChanged?.(scope, key);
         });
         this.bindings.push({ settings, id: handler });
     }

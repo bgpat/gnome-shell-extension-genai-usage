@@ -67,24 +67,6 @@ export function snapshotsFromShell(): Map<string, UsageSnapshot> {
     }
 }
 
-export function requestShellRefresh(): boolean {
-    const bus = ensureProxy();
-    if (!bus)
-        return false;
-    try {
-        bus.call_sync(
-            'RefreshAll',
-            null,
-            Gio.DBusCallFlags.NONE,
-            -1,
-            null,
-        );
-        return true;
-    } catch {
-        return false;
-    }
-}
-
 export function subscribeShellSnapshots(listener: () => void): () => void {
     listeners.add(listener);
     return () => listeners.delete(listener);

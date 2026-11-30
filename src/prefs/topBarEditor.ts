@@ -5,7 +5,6 @@ import Gtk from 'gi://Gtk';
 
 import { refreshProvider } from '../gjs/providers/refresh.js';
 import {
-    requestShellRefresh,
     shellSnapshotsAvailable,
     snapshotsFromShell,
     subscribeShellSnapshots,
@@ -107,7 +106,6 @@ export class TopBarEditor {
             return;
         if (shellSnapshotsAvailable()) {
             this.applyShellSnapshots(snapshotsFromShell());
-            requestShellRefresh();
             return;
         }
         this.loadingSnapshots = true;
