@@ -24,6 +24,20 @@ export async function changeJevEnabled(
         return !cancellable.is_cancelled();
     }
 
+    if (cancellable.is_cancelled())
+        return false;
+    appendLog('debug', 'Services: checking the saved Jev session.', 'user');
+    const snapshot = await refreshJev(cancellable);
+    if (cancellable.is_cancelled())
+        return false;
+    if (snapshot.availability.state === 'available') {
+        if (!settings.set_boolean('enabled', true))
+            throw new Error('The setting could not be saved.');
+        appendLog('debug', 'Services: reused the saved Jev session.', 'user');
+        return true;
+    }
+
+    appendLog('info', 'Services: requesting a Jev cookie because the saved session is unavailable.', 'user');
     return promptForSecret({
         title: 'Enable Jev',
         instructions: 'Paste the full Cookie request header from the TypeSafe console Billing page.',
