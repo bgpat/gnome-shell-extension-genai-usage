@@ -19,13 +19,14 @@ export async function changeJevEnabled(
     enable: boolean,
     { settings, cancellable, promptForSecret }: ProviderEnableContext,
 ): Promise<boolean> {
-    if (!enable) {
-        await deactivateJev(settings, cancellable);
-        return !cancellable.is_cancelled();
-    }
-
     if (cancellable.is_cancelled())
         return false;
+    if (!enable) {
+        if (!settings.set_boolean('enabled', false))
+            throw new Error('The setting could not be saved.');
+        return true;
+    }
+
     appendLog('debug', 'Services: checking the saved Jev session.', 'user');
     const snapshot = await refreshJev(cancellable);
     if (cancellable.is_cancelled())
@@ -37,7 +38,8 @@ export async function changeJevEnabled(
         return true;
     }
 
-    appendLog('info', 'Services: requesting a Jev cookie because the saved session is unavailable.', 'user');
+    if (snapshot.availability.state === 'unavailable')
+        appendLog('info', `Services: requesting a Jev cookie. ${snapshot.availability.reason}`, 'user');
     return promptForSecret({
         title: 'Enable Jev',
         instructions: 'Paste the full Cookie request header from the TypeSafe console Billing page.',
@@ -123,16 +125,6 @@ async function activateJev(
 
     setStatus('Saving the cookie in the GNOME keyring…');
     return saveJevActivation(cookie, settings, cancellable);
-}
-
-async function deactivateJev(settings: Gio.Settings, cancellable: Gio.Cancellable): Promise<void> {
-    try {
-        await clearKeyringSecret(cookieEntry, cancellable);
-    } catch {
-        throw new Error('Could not remove the Jev cookie. Check that the GNOME keyring is installed and unlocked.');
-    }
-    if (!settings.set_boolean('enabled', false))
-        throw new Error('The setting could not be saved.');
 }
 
 async function saveJevActivation(cookie: string, settings: Gio.Settings, cancellable: Gio.Cancellable): Promise<string | undefined> {
