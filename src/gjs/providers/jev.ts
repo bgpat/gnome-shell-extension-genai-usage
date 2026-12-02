@@ -5,7 +5,7 @@ import { normalizeJevBilling } from '../../lib/providers/jev/normalize.js';
 import { jevProvider } from '../../lib/providers/jev/provider.js';
 import { httpGet } from '../http.js';
 import { appendLog } from '../log.js';
-import { clearKeyringSecret, lookupKeyringSecret, storeKeyringSecret, type KeyringEntry } from '../keyring.js';
+import { lookupKeyringSecret, storeKeyringSecret, type KeyringEntry } from '../keyring.js';
 import type { ProviderEnableContext } from '../../lib/providers/provider.js';
 
 const CONSOLE = 'https://console.typesafe.ai';
@@ -133,28 +133,18 @@ async function saveJevActivation(cookie: string, settings: Gio.Settings, cancell
             throw new Error('Could not save the cookie');
     } catch {
         if (cancellable.is_cancelled())
-            await discardJevCookie();
+            return undefined;
         appendLog('warn', 'Services: could not save the Jev cookie in the keyring.', 'user');
         return 'Could not save the cookie in the GNOME keyring. Check that it is installed and unlocked.';
     }
 
-    try {
-        if (!cancellable.is_cancelled() && settings.set_boolean('enabled', true))
-            return undefined;
-    } catch {
-        appendLog('warn', 'Services: could not write the Jev enabled setting.', 'user');
-    }
+    if (cancellable.is_cancelled())
+        return undefined;
+    if (settings.set_boolean('enabled', true))
+        return undefined;
 
-    await discardJevCookie();
-    return 'Could not enable Jev. Try again.';
-}
-
-async function discardJevCookie(): Promise<void> {
-    try {
-        await clearKeyringSecret(cookieEntry, new Gio.Cancellable());
-    } catch {
-        appendLog('warn', 'Services: could not remove the Jev cookie after an incomplete activation.', 'user');
-    }
+    appendLog('warn', 'Services: could not write the Jev enabled setting.', 'user');
+    return 'The cookie was saved, but Jev could not be enabled. Try again.';
 }
 
 function parseJevCookie(value: string): string | undefined {

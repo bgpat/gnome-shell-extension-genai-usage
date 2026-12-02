@@ -60,15 +60,6 @@ export async function storeKeyringSecret(
     });
 }
 
-export async function clearKeyringSecret(entry: KeyringEntry, cancellable: Gio.Cancellable): Promise<void> {
-    const { Secret, schema, attributes } = await openKeyring(entry);
-    await new Promise<boolean>((resolve, reject) => {
-        Secret.password_clear(schema, attributes, cancellable, (_source, result) => {
-            finish(result, value => Secret.password_clear_finish(value), resolve, reject);
-        });
-    });
-}
-
 export function finish<T>(result: Gio.AsyncResult, read: (result: Gio.AsyncResult) => T, resolve: (value: T) => void, reject: (error: unknown) => void): void {
     try {
         resolve(read(result));
