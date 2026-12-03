@@ -9,7 +9,7 @@ import { prepareComboRow, refreshComboRowSubtitle } from './comboRow.js';
 import { newGeneralTab } from './preferencesTab.js';
 import { TopBarEditor } from './topBarEditor.js';
 
-export function createGeneralPage(settings: ExtensionSettings): { page: Adw.PreferencesPage; reload: () => void } {
+export function createGeneralPage(settings: ExtensionSettings): { page: Adw.PreferencesPage; reload: () => void; destroy: () => void } {
     const page = newGeneralTab();
 
     const layoutGroup = new Adw.PreferencesGroup({
@@ -185,6 +185,7 @@ export function createGeneralPage(settings: ExtensionSettings): { page: Adw.Pref
 
     return {
         page,
+        destroy: () => editor.destroy(),
         reload: () => {
             editor.reload();
             syncChoices();

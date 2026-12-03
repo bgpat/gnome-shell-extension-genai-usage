@@ -27,10 +27,15 @@ export default class GenaiUsageExtension extends Extension {
             this.indicator = indicator;
             bindUsageScheduler(scheduler);
             Main.panel.addToStatusArea(this.uuid, indicator.button);
-            settings.watch(() => {
+            settings.watch((scope, key) => {
                 runShellSafe('Settings changed (shell)', () => {
                     syncMinLogLevelFromSettings(settings);
-                    scheduler.onSettingsChanged();
+                    if (scope === 'main' && (key === 'auto-refresh' || key === 'refresh-interval')) {
+                        scheduler.restart();
+                    } else if (scope === 'main' ? key === 'cached-data'
+                        : key === 'enabled' || key === 'executable-path' || key === 'allow-unofficial-sources') {
+                        scheduler.onSettingsChanged();
+                    }
                     indicator.update();
                 }, 'user');
             }, 'shell');

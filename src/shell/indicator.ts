@@ -13,7 +13,7 @@ import { appendLog } from '../gjs/log.js';
 import { runShellSafe, shellErrorText } from '../gjs/shellSafe.js';
 import type { ExtensionSettings } from '../gjs/settings.js';
 import { Countdown } from './countdown.js';
-import { attachProviderStIcon } from './providerIconView.js';
+import { attachProviderStIcon, PanelProviderIcons } from './providerIconView.js';
 import {
     clearQuotaBarRelayouts,
     fillProviderSection,
@@ -33,10 +33,10 @@ export class UsageIndicator {
     private readonly box: St.BoxLayout;
     private readonly menuHandler: number;
     private readonly countdown: Countdown;
-    private readonly cancellable = new Gio.Cancellable();
+    private readonly icons: PanelProviderIcons;
     private resetLabels: ResetLabel[] = [];
-    private icons = new Map<string, St.Icon>();
-    private iconGeneration = 0;
+    private barGeneration = 0;
+    private menuGeneration = 0;
     private menuIsOpen = false;
     private pendingMenuRebuild = false;
 
@@ -45,6 +45,7 @@ export class UsageIndicator {
         private readonly settings: ExtensionSettings,
         private readonly scheduler: RefreshScheduler,
     ) {
+        this.icons = new PanelProviderIcons(settings);
         this.button = new PanelMenu.Button(0.5, 'GenAI Usage', false);
         this.button.add_style_class_name('genai-usage-panel-button');
         this.button.clip_to_allocation = false;
@@ -77,7 +78,7 @@ export class UsageIndicator {
                     this.countdown.stop();
                     if (this.pendingMenuRebuild) {
                         this.pendingMenuRebuild = false;
-                        this.rebuildMenu(this.settings.enabledSet(), this.iconGeneration);
+                        this.rebuildMenu(this.settings.enabledSet());
                     }
                 }
             }, 'user');
@@ -99,10 +100,8 @@ export class UsageIndicator {
             this.settings.unavailableDisplay,
             this.settings.quotaPercentMode,
         );
-        this.iconGeneration += 1;
-        const generation = this.iconGeneration;
+        const generation = ++this.barGeneration;
         this.box.remove_all_children();
-        this.icons = new Map();
         for (const entry of entries) {
             const item = new St.BoxLayout({
                 style_class: 'genai-usage-item',
@@ -111,12 +110,9 @@ export class UsageIndicator {
             item.clip_to_allocation = false;
             attachProviderStIcon(
                 item,
-                0,
                 entry.providerId,
-                this.settings,
-                this.cancellable,
-                () => generation === this.iconGeneration,
                 this.icons,
+                () => generation === this.barGeneration,
             );
             const label = barItemLabel(entry, this.settings.showProviderNames);
             if (label) {
@@ -140,21 +136,23 @@ export class UsageIndicator {
             this.pendingMenuRebuild = true;
         } else {
             this.pendingMenuRebuild = false;
-            this.rebuildMenu(enabled, generation);
+            this.rebuildMenu(enabled);
         }
     }
 
     destroy(): void {
         this.countdown.stop();
-        this.cancellable.cancel();
+        this.barGeneration++;
+        this.menuGeneration++;
+        this.icons.destroy();
         if (this.menuHandler)
             this.menu.disconnect(this.menuHandler);
         this.button.destroy();
-        this.icons.clear();
         this.resetLabels = [];
     }
 
-    private rebuildMenu(enabled: Set<string>, generation: number): void {
+    private rebuildMenu(enabled: Set<string>): void {
+        const generation = ++this.menuGeneration;
         clearQuotaBarRelayouts();
         this.menu.removeAll();
         this.resetLabels = [];
@@ -175,9 +173,9 @@ export class UsageIndicator {
                         this.settings.showPlan(id),
                         this.settings.showBilling(id),
                         now,
-                        this.settings,
-                        this.cancellable,
-                        () => generation === this.iconGeneration,
+                        this.settings.quotaPercentMode,
+                        this.icons,
+                        () => generation === this.menuGeneration,
                     );
                     this.resetLabels.push(...labels);
                     this.menu.addMenuItem(section);
