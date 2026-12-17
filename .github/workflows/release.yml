@@ -16,7 +16,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - id: release-drafter
-        uses: release-drafter/release-drafter@v7
+        uses: release-drafter/release-drafter@v8
         with:
           prerelease: false
         env:
