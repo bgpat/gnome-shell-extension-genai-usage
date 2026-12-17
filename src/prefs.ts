@@ -43,6 +43,7 @@ export default class GenaiUsagePreferences extends ExtensionPreferences {
         }, 'prefs');
         window.connect('close-request', () => {
             appendLog('info', 'Preferences window closed.', 'user');
+            general.destroy();
             services.destroy();
             settings.destroy();
             teardownLogPreferences();

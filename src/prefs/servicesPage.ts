@@ -2,7 +2,7 @@ import Adw from 'gi://Adw';
 import Gio from 'gi://Gio';
 import Gtk from 'gi://Gtk';
 
-import { shellSnapshotsAvailable, snapshotsFromShell, subscribeShellSnapshots } from '../gjs/usageDBusClient.js';
+import { snapshotsFromShell, subscribeShellSnapshots } from '../gjs/usageDBusClient.js';
 import type { ExtensionSettings } from '../gjs/settings.js';
 import type { Provider, QuotaMode } from '../lib/providers/provider.js';
 import { PROVIDERS } from '../lib/providers/registry.js';
@@ -120,21 +120,23 @@ function buildProviderColumn(
             applyModes([]);
             return;
         }
-        if (shellSnapshotsAvailable()) {
-            const snapshot = snapshotsFromShell().get(id);
-            if (snapshot) {
-                const fromSnapshot = dynamicQuotas.fromSnapshot(snapshot);
-                applyModes(fromSnapshot);
-            }
-            return;
-        }
         if (discoveringQuotas)
             return;
         discoveringQuotas = true;
-        void dynamicQuotas.discover(cancellable).then(found => {
+        void (async () => {
+            const snapshots = await snapshotsFromShell();
+            if (cancellable.is_cancelled() || !settings.enabled(id))
+                return;
+            if (snapshots) {
+                const snapshot = snapshots.get(id);
+                if (snapshot)
+                    applyModes(dynamicQuotas.fromSnapshot(snapshot));
+                return;
+            }
+            const found = await dynamicQuotas.discover(cancellable);
             if (!cancellable.is_cancelled() && settings.enabled(id))
                 applyModes(found);
-        }).catch(() => {
+        })().catch(() => {
             if (!cancellable.is_cancelled())
                 applyModes([]);
         }).finally(() => { discoveringQuotas = false; });

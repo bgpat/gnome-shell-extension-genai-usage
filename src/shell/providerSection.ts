@@ -1,4 +1,3 @@
-import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import St from 'gi://St';
 
@@ -17,7 +16,7 @@ import type { BillingDetail, UsageSnapshot } from '../lib/model.js';
 import { providerById } from '../lib/providers/registry.js';
 import { quotaBarText, quotaMenuLineText, quotaPercentForDisplay } from '../lib/presentation.js';
 import type { ExtensionSettings } from '../gjs/settings.js';
-import { attachProviderStIcon } from './providerIconView.js';
+import { attachProviderStIcon, type PanelProviderIcons } from './providerIconView.js';
 
 export interface ResetLabel extends MenuResetLabelRow {
     label: St.Label;
@@ -30,8 +29,8 @@ export function fillProviderSection(
     showPlan: boolean,
     showBilling: boolean,
     nowMs: number,
-    settings: ExtensionSettings,
-    cancellable: Gio.Cancellable,
+    percentMode: ExtensionSettings['quotaPercentMode'],
+    icons: PanelProviderIcons,
     isCurrent: () => boolean,
 ): ResetLabel[] {
     const item = new PopupMenu.PopupBaseMenuItem({ reactive: false, can_focus: false });
@@ -47,7 +46,7 @@ export function fillProviderSection(
     const resets: ResetLabel[] = [];
     const name = snapshot?.displayName ?? 'Provider';
     const header = new St.BoxLayout({ style_class: 'genai-usage-section-header' });
-    attachProviderStIcon(header, 0, providerId, settings, cancellable, isCurrent, undefined, 20);
+    attachProviderStIcon(header, providerId, icons, isCurrent, 20);
     header.add_child(new St.Label({ text: name, style_class: 'genai-usage-title' }));
     box.add_child(header);
 
@@ -74,7 +73,6 @@ export function fillProviderSection(
         }));
     }
 
-    const percentMode = settings.quotaPercentMode;
     const quotaBars: QuotaBarWidgets[] = [];
     const balance = showsCreditBalance ? snapshot.credits?.balance : undefined;
     let balanceDisplayed = false;
